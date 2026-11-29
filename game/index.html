@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TOPPLE CITY 3D — Physics Sandbox</title>
+<style>
+  :root{
+    --panel:rgba(12,10,28,.78); --panel2:rgba(20,14,44,.88); --line:rgba(255,255,255,.14);
+    --txt:#f5f2ff; --dim:#b9b2d8; --cyan:#2ee6ff; --mag:#ff3df0; --org:#ff7b2f; --gold:#ffc93d;
+    --green:#37f2a0; --red:#ff4d5e;
+  }
+  *{box-sizing:border-box; margin:0; padding:0; -webkit-user-select:none; user-select:none;}
+  html,body{margin:0;height:100%;overflow:hidden;background:#160a26;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--txt);}
+  #c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;}
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:2;
+    background:radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(10,4,24,.55) 100%);}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    box-shadow:0 8px 28px rgba(0,0,0,.45);}
+  /* ---- top bar ---- */
+  #topbar{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;z-index:5;pointer-events:none;gap:10px;}
+  #brand{pointer-events:auto;padding:10px 14px 9px;}
+  #brand h1{font-size:24px;letter-spacing:.5px;line-height:1;font-weight:900;font-style:italic;
+    background:linear-gradient(90deg,var(--gold),var(--org) 45%,var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent;
+    text-shadow:0 0 22px rgba(255,123,47,.35);}
+  #brand h1 b{color:var(--cyan);-webkit-text-fill-color:var(--cyan);}
+  #brand p{font-size:11px;letter-spacing:3px;color:var(--dim);margin-top:3px;font-weight:700;}
+  #challenges{pointer-events:auto;display:flex;gap:8px;}
+  .chip{padding:8px 11px;min-width:150px;}
+  .chip .t{font-size:11px;font-weight:800;letter-spacing:1px;color:var(--dim);display:flex;justify-content:space-between;gap:8px;}
+  .chip .t .v{color:var(--gold);}
+  .chip .bar{height:6px;border-radius:3px;background:rgba(255,255,255,.12);margin-top:6px;overflow:hidden;}
+  .chip .bar i{display:block;height:100%;width:0%;border-radius:3px;background:linear-gradient(90deg,var(--cyan),var(--mag));transition:width .25s;}
+  .chip.done{border-color:var(--green);box-shadow:0 0 18px rgba(55,242,160,.35);}
+  .chip.done .t{color:var(--green);}
+  #stats{pointer-events:auto;padding:9px 12px;text-align:right;font-size:12px;line-height:1.55;color:var(--dim);}
+  #stats b{color:var(--txt);font-size:14px;}
+  #score{font-size:22px;font-weight:900;color:var(--gold);text-shadow:0 0 14px rgba(255,201,61,.6);}
+  #stats .row{display:flex;gap:10px;justify-content:flex-end;align-items:center;}
+  .mini-btn{pointer-events:auto;background:rgba(255,255,255,.1);border:1px solid var(--line);color:var(--txt);border-radius:8px;
+    padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;}
+  .mini-btn:hover{background:rgba(255,255,255,.22);}
+  /* ---- left panel: presets + challenges ---- */
+  #left{position:fixed;left:10px;top:96px;z-index:5;width:196px;display:flex;flex-direction:column;gap:10px;}
+  #left .panel{padding:11px 12px;}
+  #left h2{font-size:11px;letter-spacing:2px;color:var(--dim);margin-bottom:8px;}
+  .preset{display:flex;align-items:center;gap:9px;width:100%;text-align:left;background:rgba(255,255,255,.06);
+    border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:8px 10px;margin-bottom:6px;cursor:pointer;font-size:13px;font-weight:700;}
+  .preset:hover{background:rgba(46,230,255,.16);border-color:var(--cyan);}
+  .preset .ic{font-size:17px;width:22px;text-align:center;filter:drop-shadow(0 0 6px rgba(255,255,255,.5));}
+  .preset small{display:block;font-size:10px;color:var(--dim);font-weight:600;}
+  #chlist{font-size:12px;line-height:1.5;}
+  #chlist .ch{padding:6px 2px;border-bottom:1px dashed rgba(255,255,255,.1);}
+  #chlist .ch:last-child{border-bottom:none;}
+  #chlist .ch.done{color:var(--green);}
+  #chlist .ch b{color:var(--gold);}
+  #chlist .ch.done b{color:var(--green);}
+  /* ---- bottom toolbar ---- */
+  #toolbar{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:6;display:flex;flex-direction:column;align-items:center;gap:6px;}
+  #toolbar .row{display:flex;gap:6px;padding:8px;}
+  .tool{width:64px;padding:7px 2px 6px;text-align:center;background:rgba(255,255,255,.06);border:1px solid var(--line);
+    border-radius:11px;color:var(--txt);cursor:pointer;font-size:11px;font-weight:700;line-height:1.25;}
+  .tool .ic{font-size:21px;display:block;margin-bottom:2px;filter:drop-shadow(0 0 7px rgba(255,255,255,.45));}
+  .tool:hover{background:rgba(255,255,255,.16);}
+  .tool.sel{border-color:var(--cyan);background:rgba(46,230,255,.2);box-shadow:0 0 16px rgba(46,230,255,.45);}
+  .tool.sel-danger{border-color:var(--red);background:rgba(255,77,94,.22);box-shadow:0 0 16px rgba(255,77,94,.5);}
+  .tool .key{font-size:9px;color:var(--dim);display:block;margin-top:1px;}
+  #hint{font-size:11px;color:var(--dim);text-shadow:0 1px 4px #000;}
+  #hint b{color:var(--txt);}
+  /* ---- right controls ---- */
+  #controls{position:fixed;right:10px;bottom:12px;z-index:6;width:212px;padding:11px 12px;}
+  #controls h2{font-size:11px;letter-spacing:2px;color:var(--dim);margin-bottom:9px;}
+  .ctl{width:100%;padding:8px 10px;margin-bottom:6px;border-radius:10px;border:1px solid var(--line);cursor:pointer;
+    background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.04));color:var(--txt);font-weight:800;font-size:13px;text-align:left;}
+  .ctl:hover{filter:brightness(1.25);}
+  .ctl.big{background:linear-gradient(180deg,#ff5a2a,#d21f6e);border-color:#ff8a5c;font-size:15px;text-align:center;
+    box-shadow:0 0 22px rgba(255,60,120,.55);letter-spacing:1px;}
+  .ctl.warn{background:linear-gradient(180deg,#7a1fa2,#3d0a5e);border-color:#b45cff;}
+  .ctl.on{border-color:var(--green);box-shadow:0 0 14px rgba(55,242,160,.4);}
+  .slider-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);margin:2px 0 8px;}
+  .slider-row input{flex:1;accent-color:var(--cyan);}
+  .slider-row b{color:var(--txt);width:34px;text-align:right;}
+  /* ---- toasts / banners ---- */
+  #toasts{position:fixed;top:86px;left:50%;transform:translateX(-50%);z-index:8;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;}
+  .toast{padding:9px 18px;border-radius:999px;font-weight:800;font-size:14px;background:var(--panel2);border:1px solid var(--line);
+    box-shadow:0 6px 22px rgba(0,0,0,.5);animation:tin .25s ease-out;}
+  .toast.gold{border-color:var(--gold);color:var(--gold);box-shadow:0 0 24px rgba(255,201,61,.5);}
+  .toast.green{border-color:var(--green);color:var(--green);}
+  .toast.red{border-color:var(--red);color:var(--red);}
+  @keyframes tin{from{opacity:0;transform:translateY(-8px) scale(.94);}to{opacity:1;transform:none;}}
+  #banner{position:fixed;top:34%;left:50%;transform:translate(-50%,-50%) scale(.9);z-index:9;pointer-events:none;text-align:center;opacity:0;transition:opacity .18s,transform .18s;}
+  #banner.show{opacity:1;transform:translate(-50%,-50%) scale(1);}
+  #banner .big{font-size:64px;font-weight:900;font-style:italic;letter-spacing:2px;
+    background:linear-gradient(90deg,var(--gold),var(--org),var(--mag));-webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 26px rgba(255,90,40,.75));}
+  #banner .sub{font-size:17px;font-weight:700;color:#fff;text-shadow:0 2px 10px #000;margin-top:2px;}
+  /* ---- help overlay ---- */
+  #help{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;background:rgba(8,4,20,.72);backdrop-filter:blur(4px);}
+  #help.open{display:flex;}
+  #help .card{width:min(560px,92vw);padding:22px 24px;}
+  #help h2{font-size:22px;margin-bottom:4px;}
+  #help h2 span{color:var(--cyan);}
+  #help p{font-size:13px;color:var(--dim);line-height:1.55;margin:8px 0;}
+  #help p b{color:var(--txt);}
+  #help .keys{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;font-size:13px;margin:10px 0;}
+  #help .keys b{color:var(--gold);font-family:ui-monospace,Menlo,Consolas,monospace;}
+  #help .go{width:100%;padding:12px;border:none;border-radius:12px;font-size:16px;font-weight:900;cursor:pointer;color:#fff;
+    background:linear-gradient(90deg,var(--org),var(--mag));box-shadow:0 0 24px rgba(255,60,120,.5);margin-top:8px;}
+  #slowmo{position:fixed;top:64px;right:12px;z-index:7;display:none;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:900;
+    letter-spacing:2px;color:#fff;background:rgba(122,31,162,.85);border:1px solid #b45cff;box-shadow:0 0 18px rgba(180,92,255,.6);}
+  #fps{position:fixed;left:10px;bottom:12px;z-index:5;font-size:11px;color:var(--dim);text-shadow:0 1px 3px #000;}
+  #status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+  @media (max-width:1100px){ #left{display:none;} .chip{min-width:118px;} }
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Topple City 3D: a 3D physics sandbox. Build towers, bridges and vehicles, then blow them up."></canvas>
+<div id="vignette"></div>
+
+<div id="topbar">
+  <div id="brand" class="panel">
+    <h1>TOPPLE <b>CITY</b> 3D</h1>
+    <p>PHYSICS SANDBOX &middot; SUNSET DISTRICT</p>
+  </div>
+  <div id="challenges">
+    <div class="chip panel" id="chip-tower"><div class="t"><span>🏗 SKY HIGH</span><span class="v" id="v-tower">0.0m / 10m</span></div><div class="bar"><i id="b-tower"></i></div></div>
+    <div class="chip panel" id="chip-bridge"><div class="t"><span>🌉 BRIDGE GAP</span><span class="v" id="v-bridge">0%</span></div><div class="bar"><i id="b-bridge"></i></div></div>
+    <div class="chip panel" id="chip-race"><div class="t"><span>🏁 FINISH DASH</span><span class="v" id="v-race">—</span></div><div class="bar"><i id="b-race"></i></div></div>
+  </div>
+  <div id="stats" class="panel">
+    <div class="row"><span>SCORE</span><span id="score">0</span></div>
+    <div class="row"><span>PARTS <b id="parts">0</b></span><span>TOP <b id="top">0.0m</b></span></div>
+    <div class="row"><button class="mini-btn" id="btn-sound">🔊 SOUND ON</button><button class="mini-btn" id="btn-help">? HELP</button></div>
+  </div>
+</div>
+
+<div id="left">
+  <div class="panel">
+    <h2>⚡ ONE-CLICK SCENES</h2>
+    <button class="preset" data-preset="tower"><span class="ic">🗼</span><span>Tower of Doom<small>24 blocks + TNT base</small></span></button>
+    <button class="preset" data-preset="bridge"><span class="ic">🌉</span><span>Bridge Kit<small>planks over the pit</small></span></button>
+    <button class="preset" data-preset="car"><span class="ic">🏎️</span><span>Turbo Racer<small>drive it: W A S D</small></span></button>
+    <button class="preset" data-preset="domino"><span class="ic">🎲</span><span>Domino Storm<small>40 pieces, one push</small></span></button>
+    <button class="preset" data-preset="pyramid"><span class="ic">🔺</span><span>Pyramid Siege<small>balls + TNT rain</small></span></button>
+    <button class="preset" data-preset="castle"><span class="ic">🏰</span><span>Castle Walls<small>fortress vs cannon</small></span></button>
+  </div>
+  <div class="panel">
+    <h2>🎯 CHALLENGES</h2>
+    <div id="chlist">
+      <div class="ch" id="ch-tower"><b>SKY HIGH</b> — build anything that reaches <b>10m</b> high.</div>
+      <div class="ch" id="ch-bridge"><b>BRIDGE THE GAP</b> — span the glowing pit, then press <b>TEST BALL</b>: the steel ball must roll across.</div>
+      <div class="ch" id="ch-race"><b>FINISH DASH</b> — drive a vehicle over the <b>checkered line</b>.</div>
+    </div>
+  </div>
+</div>
+
+<div id="toolbar">
+  <div class="row panel" id="partsbar">
+    <button class="tool sel" data-part="box"><span class="ic">🟧</span>BOX<span class="key">1</span></button>
+    <button class="tool" data-part="plank"><span class="ic">🪵</span>PLANK<span class="key">2</span></button>
+    <button class="tool" data-part="ball"><span class="ic">🔴</span>BALL<span class="key">3</span></button>
+    <button class="tool" data-part="wheel"><span class="ic">🛞</span>WHEEL<span class="key">4</span></button>
+    <button class="tool" data-part="cylinder"><span class="ic">🛢️</span>CYLINDER<span class="key">5</span></button>
+    <button class="tool" data-part="ramp"><span class="ic">📐</span>RAMP<span class="key">6</span></button>
+    <button class="tool" data-part="tnt"><span class="ic">🧨</span>TNT<span class="key">7</span></button>
+    <button class="tool" data-part="delete"><span class="ic">🗑️</span>DELETE<span class="key">X</span></button>
+    <button class="tool" data-part="grab"><span class="ic">✋</span>GRAB<span class="key">G</span></button>
+    <button class="tool sel-danger" data-part="explode"><span class="ic">💥</span>BOOM<span class="key">B</span></button>
+  </div>
+  <div id="hint"><b>Click</b> place &nbsp;·&nbsp; <b>R</b> rotate &nbsp;·&nbsp; <b>Right-drag</b> orbit &nbsp;·&nbsp; <b>Wheel</b> zoom &nbsp;·&nbsp; <b>Space</b> pause &nbsp;·&nbsp; <b>C</b> cinema cam</div>
+</div>
+
+<div id="controls" class="panel">
+  <h2>🎛 WORLD CONTROLS</h2>
+  <button class="ctl big" id="btn-collapse">💥 COLLAPSE IT ALL</button>
+  <button class="ctl" id="btn-pause">⏸ PAUSE PHYSICS</button>
+  <button class="ctl" id="btn-gravity">🌍 GRAVITY: ON</button>
+  <button class="ctl" id="btn-testball">🎱 TEST BALL — BRIDGE</button>
+  <button class="ctl warn" id="btn-slowmo">🐌 SLOW-MO: OFF</button>
+  <div class="slider-row"><span>💨 WIND</span><input type="range" id="wind" min="-10" max="10" value="0" step="1"><b id="wind-v">0</b></div>
+  <div class="slider-row"><span>⏱ TIME</span><input type="range" id="timescale" min="25" max="100" value="100" step="5"><b id="ts-v">1.0×</b></div>
+  <button class="ctl" id="btn-cinema">🎥 CINEMA CAM: OFF</button>
+  <button class="ctl" id="btn-clear">🧹 CLEAR ALL PARTS</button>
+</div>
+
+<div id="toasts"></div>
+<div id="banner"><div class="big"></div><div class="sub"></div></div>
+<div id="slowmo">🐌 SLOW-MO</div>
+<div id="fps">60 FPS · shadows ULTRA · glow ON</div>
+
+<div id="help">
+  <div class="card panel">
+    <h2>Welcome to <span>TOPPLE CITY 3D</span></h2>
+    <p>A 3D physics sandbox at sunset. Build towers, bridges and cars from real rigid-body parts — then blow them up, knock them down, and drive through the wreckage.</p>
+    <div class="keys">
+      <b>Click</b><span>place the selected part (ghost preview follows your mouse)</span>
+      <b>R</b><span>rotate the part 45° before placing</span>
+      <b>Right-drag / wheel</b><span>orbit &amp; zoom the camera</span>
+      <b>G / drag</b><span>grab a part and fling it around</span>
+      <b>B / click</b><span>BOOM tool — detonate anywhere (TNT explodes too)</span>
+      <b>Space</b><span>pause / resume physics</span>
+      <b>W A S D</b><span>drive the Turbo Racer (after spawning it)</span>
+      <b>C</b><span>cinematic auto-orbit camera</span>
+    </div>
+    <p><b>Win the challenges:</b> build 10m high · bridge the glowing pit and roll the steel ball across · drive over the checkered finish line. Every collapse scores points.</p>
+    <button class="go" id="btn-start">▶ START BUILDING</button>
+  </div>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
