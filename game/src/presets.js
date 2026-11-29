@@ -198,15 +198,27 @@ export function buildPreset(name, phys) {
   }
   if (name === 'domino') {
     // snaking line of 40 dominoes
+    // v3 fix: the old -0.5 rad lean stalled — the first domino tipped so slowly
+    // it fell asleep mid-lean against #2 and the chain never ran (measured:
+    // 3% after 8 sim-seconds). Probes showed two traps: a +X launch velocity
+    // slides the base instead of pivoting it, and a big initial tilt makes
+    // the top corner start IN CONTACT with #2 (a static lean, never a
+    // strike). So: taller dominoes (1.2 m), small initial tilt (23 deg, still
+    // past the tipping point), tight gap (0.55) so the strike lands early —
+    // near the top of #2, while the top corner still moves mostly forward —
+    // and dominoes never sleep.
     let x = -14, z = -6, dir = 0; // 0:+x, 1:+z, 2:-x
-    const first = add(phys.addBox(x, 0.5, z, 0.14, 1, 0.55, { mass: 0.9 }));
-    first.quaternion.setFromEuler(0, 0, -0.5); // tipped toward +X: the chain starts itself
+    const first = add(phys.addBox(x, 0.6, z, 0.12, 1.2, 0.55, { mass: 1.5, domino: true }));
+    first.quaternion.setFromEuler(0, 0, -0.3); // 17 deg: free swing, strikes #2 at ~24 deg near its top
+    first.angularVelocity.set(0, 0, -7);
+    first.allowSleep = false;
     let prev = first;
     for (let i = 1; i < 40; i++) {
       if (i === 13 || i === 26) dir = (dir + 1) % 3;
-      if (dir === 0) x += 0.62; else if (dir === 1) z += 0.62; else x -= 0.62;
+      if (dir === 0) x += 0.55; else if (dir === 1) z += 0.55; else x -= 0.55;
       const rotY = dir === 1 ? Math.PI / 2 : 0;
-      const d = add(phys.addBox(x, 0.5, z, 0.14, 1, 0.55, { mass: 0.9, rotY }));
+      const d = add(phys.addBox(x, 0.6, z, 0.12, 1.2, 0.55, { mass: 1.5, rotY, domino: true }));
+      d.allowSleep = false;
       prev = d;
     }
     return { created, note: 'Domino Storm: 40 pieces — the first one is already falling!' };

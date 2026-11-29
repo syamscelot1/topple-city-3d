@@ -21,6 +21,14 @@ export class Physics {
     this.partMat = new CANNON.Material('part');
     this.world.addContactMaterial(new CANNON.ContactMaterial(this.groundMat, this.partMat, { friction: 0.5, restitution: 0.22 }));
     this.world.addContactMaterial(new CANNON.ContactMaterial(this.partMat, this.partMat, { friction: 0.38, restitution: 0.24 }));
+    // Dominoes get their own material: LOW ground friction so a struck domino's
+    // base slides forward past its tipping point instead of being held upright
+    // by friction (high friction made the push's counter-torque exceed the
+    // tipping torque — measured chain stuck at 3%), HIGH restitution so the
+    // strike is a sharp impulse rather than a soft push friction can absorb.
+    this.dominoMat = new CANNON.Material('domino');
+    this.world.addContactMaterial(new CANNON.ContactMaterial(this.groundMat, this.dominoMat, { friction: 0.3, restitution: 0.1 }));
+    this.world.addContactMaterial(new CANNON.ContactMaterial(this.dominoMat, this.dominoMat, { friction: 0.2, restitution: 0.05 }));
 
     this.bodies = [];       // dynamic part bodies (in creation order)
     this.constraints = [];  // { c, health, a, b } glue joints
@@ -82,7 +90,7 @@ export class Physics {
 
   addBox(x, y, z, sx, sy, sz, opts = {}) {
     const b = new CANNON.Body({
-      mass: opts.mass ?? (sx * sy * sz * 2.2), material: this.partMat,
+      mass: opts.mass ?? (sx * sy * sz * 2.2), material: opts.domino ? this.dominoMat : this.partMat,
       shape: new CANNON.Box(new CANNON.Vec3(sx / 2, sy / 2, sz / 2)),
       position: new CANNON.Vec3(x, y, z), linearDamping: 0.01, angularDamping: 0.05,
     });
@@ -135,7 +143,7 @@ export class Physics {
   glue(a, b, pivotA, pivotB, health = 26) {
     const c = new CANNON.PointToPointConstraint(a, new CANNON.Vec3(...pivotA), b, new CANNON.Vec3(...pivotB));
     this.world.addConstraint(c);
-    const j = { c, health, a, b };
+    const j = { c, health: health * (this.glueMul || 1), a, b };
     this.constraints.push(j);
     return j;
   }
@@ -144,7 +152,7 @@ export class Physics {
   lock(a, b, health = 60) {
     const c = new CANNON.LockConstraint(a, b, { maxForce: 1e6 });
     this.world.addConstraint(c);
-    const j = { c, health, a, b };
+    const j = { c, health: health * (this.glueMul || 1), a, b };
     this.constraints.push(j);
     return j;
   }
@@ -225,6 +233,13 @@ export class Physics {
       b.wakeUp();
       b.applyImpulse(imp, new CANNON.Vec3((Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6));
       b.angularVelocity.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+      // Cap launch speed: stacked blasts used to fling bodies at 270 m/s, out of
+      // the arena and into the sky for 20+ s (and they blocked any "settled"
+      // check). 26 m/s still reads as a huge explosion, but debris lands.
+      const sp = b.velocity.length();
+      if (sp > 26) b.velocity.scale(26 / sp, b.velocity);
+      const av = b.angularVelocity.length();
+      if (av > 12) b.angularVelocity.scale(12 / av, b.angularVelocity);
       this._damageJoints(b, 30 * f + 8);
     }
     return hit;

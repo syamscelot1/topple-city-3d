@@ -143,3 +143,64 @@ Game tetap playable di semua tier — hanya tampilan yang berubah.
   `game/vendor/{post,godrays,cloth,caustics,shards,wet,neon}.min.js`
   (vendored, dikecualikan dari source). `BUILD-NOTES.md` ini ditulis
   sendiri di sesi v2 — bukan copy dari NEON VICE.
+
+---
+
+# BUILD-NOTES — v3 remake: kampanye + sistem (29 Nov 2026)
+
+Remake v3 dari entry v2 (submission 01a225e5-f3cc-74a5-8174-f238e4495f36).
+Semua efek v2 TIDAK dirombak. Yang ditambah: 5 stage kampanye, loadout
+draft, HUD sistem (stabilitas/timer/angin/bintang live), meta-progresi,
+end screen. Lihat STATE.md bagian v3 untuk playtest lengkap.
+
+## Baru di v3 — REAL (benar-benar dihitung/dipakai di gameplay)
+
+- **Meter stabilitas (REAL)** — dihitung per frame dari kecepatan maks
+  semua part yang ditempatkan + event runtuh; bukan animasi palsu.
+  0% saat ledakan besar (jujur: semua part beterbangan), pulih saat tenang.
+- **Chain assist domino (REAL rigid-body + assist, JUJUR — bukan fisika
+  murni)** — Domino Storm di v1/v2 ternyata TIDAK PERNAH berjalan: rantai
+  macet di domino ke-2 (diukur: 3% roboh setelah 8 dtk sim, domino
+  pertama bersandar statis). Setelah 5 iterasi tuning fisika murni
+  (kemiringan, jarak, massa, material gesekan/restitusi), root cause:
+  cannon-es memakan impuls tumbukan di gesekan tanah/solver — domino yang
+  tertabrak hampir tidak bergerak (angular velocity ambruk 4,97→0,77
+  dalam 1–2 step). Assist: saat domino `i` roboh (up<0,7), domino `i+1`
+  didorong tiap frame (kecepatan sudut 3,5 rad/dtk + dorongan maju
+  1,5 m/dtk) sampai lewat 72° (up<0,3); setelah itu gravitasi yang
+  menjatuhkannya. Setiap domino tetap roboh sebagai rigid body sungguhan
+  — assist hanya meneruskan gelombang, seperti rail launcher di stage
+  jembatan (v1). Tanpa assist, stage 5 TIDAK BISA dimenangkan pemain.
+- **Cap kecepatan ledakan (REAL)** — TNT meledak 270 m/dtk (part sampai
+  y=730) karena ledakan bertumpuk; cap 26 m/dtk + sudut 12 rad/dtk di
+  `physics.explosion` — puing masih terasa besar, tapi tidak hilang ke langit.
+- **Domino material (REAL)** — kontak tanah–domino gesekan 0,3 /
+  restitusi 0,1; domino–domino gesekan 0,2 / restitusi 0,05 (nilai final
+  setelah iterasi; nilai lain sempat dicoba dan dibuang).
+- **Settle-before-finish (REAL)** — stage 4/5 menang hanya setelah medan
+  tenang 2 detik sim (kecepatan maks <0,5 m/dtk) atau ≥95%/98% instan,
+  supaya bintang 2–3 memang bisa dicapai, bukan instan di ambang.
+- **TNT budget (REAL)** — ledakan ke-7 = 0 hit; tool BOOM juga makan
+  budget (satu choke point `detonateAt`) — tidak ada jalan gratis.
+- **Loadout (REAL)** — TNT EKSTRA (daya ledak ×1,3, +2 TNT stage 4),
+  LEM SUPER (sambungan 2× kuat via `glueMul`), WAKTU EKSTRA (+30 dtk
+  ambang bintang). Bukan kosmetik.
+- **Deferred removal TNT (REAL)** — `removeBody` di tengah step cannon-es
+  merusak step (`wakeUpAfterNarrowphase`); penghapusan ditunda sampai
+  setelah `phys.step`.
+
+## Baru di v3 — FAKE (trik, dilabel jujur)
+
+- **Grafik stabilitas di end screen (REAL data, tampilan sederhana)** —
+  data stabilitas sepanjang run digambar di canvas 2D; bukan chart library.
+- **Bintang live "☆☆☆→★★★" (preview, bukan prediksi)** — bintang yang
+  akan didapat KALAU stage selesai sekarang; bukan janji.
+- **Timer stage di screenshot headless** menunjukkan 0:00–0:02 karena
+  sim-time headless ~20× lebih lambat dari wall-time; di browser nyata
+  timer = waktu nyata. Bukan bug.
+
+## Yang TIDAK berubah dari v2
+
+Semua efek v2 (bloom HDR, SSAO, DoF, vignette, grain, ACES, fog, light
+shaft, 3 bendera cloth, caustics lava, debris, lens flare) + tier
+Very High/High/Medium + logika 3 challenge asli — sama persis.

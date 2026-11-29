@@ -8,6 +8,7 @@ import { Particles, Shockwaves, Lightning, Drama, makeGlowSprite, fireTex } from
 import { PART_DEFS, buildPreset, syncMeshes, makePartMesh, decorateVehicle } from './presets.js';
 import { UI } from './ui.js';
 import * as SFX from './audio.js';
+import { Campaign } from './stages.js';
 
 // ---- seeded RNG (deterministic shots) ----
 const params = new URLSearchParams(location.search);
@@ -83,6 +84,7 @@ const ui = new UI({
   onCinema: () => { cinemaOn = !cinemaOn; ui.setCinema(cinemaOn); },
   onClear: () => { clearParts(); },
   onQuality: () => { cycleQuality(); },
+  onCampaign: () => { campaign.showTitle(); },
 });
 function applyQuality(name) {
   const t = fx2.applyQuality(name);
@@ -97,6 +99,62 @@ function cycleQuality() {
 function addScore(n) { score += n; ui.addScore(n); }
 // In staged screenshot mode, toasts would cover the scene — silence them (banners stay).
 if (SHOT) ui.toast = () => {};
+
+// ---- campaign (5 named stages + loadouts + meta-progression) ----
+let tntPlaced = 0;
+let blocksPlaced = 0; // stage-4 non-TNT part counter (separate from the TNT budget)
+let blastUsed = 0; // stage-4 blast budget counter (BOOM clicks + TNT detonations)
+const pendingRemove = []; // bodies to remove after phys.step (never mid-collision)
+let dominoChain = []; // ordered domino bodies (preset 'domino'), for the chain assist below
+let stageBodies = []; // {b, x, y, z} start poses of the stage's target structure
+function trackStage(created) { stageBodies = (created || []).map((b) => ({ b, x: b.position.x, y: b.position.y, z: b.position.z })); }
+function dominoPct() {
+  if (!stageBodies.length) return 0;
+  let f = 0;
+  for (const s of stageBodies) {
+    const q = s.b.quaternion, up = 1 - 2 * (q.x * q.x + q.z * q.z);
+    if (up < 0.7 || s.b.position.y < 0.35) f++;
+  }
+  return Math.round(f / stageBodies.length * 100);
+}
+function siegePct() {
+  if (!stageBodies.length) return 0;
+  let f = 0;
+  for (const s of stageBodies) {
+    if (!phys.bodies.includes(s.b)) { f++; continue; }
+    if (Math.hypot(s.b.position.x - s.x, s.b.position.z - s.z) > 1.2 || s.b.position.y < 0.6) f++;
+  }
+  return Math.round(f / stageBodies.length * 100);
+}
+function deckUp() {
+  const deck = phys.bodies.find((b) => b.userData.sx === 10 && b.userData.kind === 'box');
+  if (!deck) return null;
+  const q = deck.quaternion;
+  return +(1 - 2 * (q.x * q.x + q.z * q.z)).toFixed(2);
+}
+function setupStage(id, mods) {
+  phys.glueMul = mods.glueMul || 1;
+  tntPlaced = 0; blocksPlaced = 0; blastUsed = 0; pendingRemove.length = 0;
+  clearParts();
+  stageBodies = [];
+  done.tower = false; done.bridge = false; done.race = false;
+  for (const e of document.querySelectorAll('.chip.done,.ch.done')) e.classList.remove('done');
+  if (id === 0) { loadPreset('tower'); return; }
+  if (id === 1) loadPreset('tower');
+  if (id === 2) loadPreset('bridge');
+  if (id === 3) loadPreset('car');
+  if (id === 4) trackStage(loadPreset('castle').created);
+  if (id === 5) trackStage(loadPreset('domino').created);
+}
+const campaign = new Campaign({
+  shot: !!SHOT,
+  setup: setupStage,
+  countParts: () => phys.count,
+  topHeight: () => phys.topHeight(),
+  onWin: (res) => { addScore(50 + res.stars * 50); ui.banner(`★ ${res.stars} — GRADE ${res.grade}!`, `${res.name} selesai! +${50 + res.stars * 50}`); SFX.win(); },
+  onFail: () => { ui.toast('💥 Stage gagal — coba lagi!', 'red'); },
+});
+window.__campaign = campaign;
 
 // ---- camera orbit ----
 const cam = { target: new THREE.Vector3(0, 3.5, 0), r: 27, theta: 0.62, phi: 1.05 };
@@ -164,6 +222,14 @@ function pointerToWorld(e, out) {
 
 function placePart(part, p) {
   if (phys.count >= PART_LIMIT) { ui.toast('⚠ PART LIMIT (160) — delete something first', 'red'); return null; }
+  // Stage 4 (Pengepungan): TNT is LIMITED by the loadout budget — a real constraint.
+  if (campaign && campaign.stage === 4 && part === 'tnt' && tntPlaced >= campaign.mods.tntBudget) {
+    ui.toast(`🧨 TNT habis! (budget ${campaign.mods.tntBudget} — pilih loadout TNT EKSTRA lain kali)`, 'red'); return null;
+  }
+  // Stage 4: blocks are limited too (10) — siege with what you have.
+  if (campaign && campaign.stage === 4 && part !== 'tnt' && blocksPlaced >= 10) {
+    ui.toast('🧱 Blok habis! (batas 10 blok di Pengepungan)', 'red'); return null;
+  }
   const half = PLACE_HALF[part] || 0.5;
   const x = Math.round(p.x * 4) / 4, z = Math.round(p.z * 4) / 4;
   const y = (p.hitPart ? p.y : 0) + half;
@@ -177,7 +243,7 @@ function placePart(part, p) {
   else if (part === 'wheel') b = phys.addWheel(x, y, z, 0.6, 0.42, {});
   else if (part === 'cylinder') b = phys.addCylinder(x, y, z, 0.5, 1.2, { rotY });
   else if (part === 'ramp') b = phys.addRamp(x, y, z, rotY);
-  if (b) { SFX.place(); addScore(1); ui.setParts(phys.count); }
+  if (b) { if (part === 'tnt') tntPlaced++; else if (campaign && campaign.stage === 4) blocksPlaced++; SFX.place(); addScore(1); ui.setParts(phys.count); }
   return b;
 }
 
@@ -190,6 +256,13 @@ function bodyFromObject(o) {
 
 // ---- actions ----
 function detonateAt(pos, radius = 7, power = 42, removeBody = null) {
+  // Stage 4 (Pengepungan): explosions are LIMITED — the loadout budget is the
+  // max blast count, whether the blast comes from BOOM clicks or TNT.
+  if (campaign && campaign.stage === 4) {
+    if (blastUsed >= campaign.mods.tntBudget) { ui.toast(`💥 Budget ledakan habis! (${campaign.mods.tntBudget} — pilih loadout TNT EKSTRA lain kali)`, 'red'); return 0; }
+    blastUsed++;
+  }
+  power *= (campaign ? campaign.mods.tntMul : 1); // loadout TNT EKSTRA: +30% blast
   const p = new THREE.Vector3(pos.x, pos.y, pos.z);
   const hit = phys.explosion(p, radius, power);
   fx.particles.explosion(p, Math.min(1.6, power / 30));
@@ -205,7 +278,9 @@ function detonateAt(pos, radius = 7, power = 42, removeBody = null) {
   if (removeBody) {
     const m = meshMap.get(removeBody);
     if (m) { fx.particles.burst(p, 14, { speed: 5, color: [1, 0.2, 0.1], size: 2 }); }
-    phys.removeBody(removeBody);
+    // Deferred: removing a body mid-collision (this runs inside cannon-es's
+    // narrowphase via onImpact) corrupts the step — sweep it after phys.step.
+    pendingRemove.push(removeBody);
   }
   return hit;
 }
@@ -226,6 +301,7 @@ function collapseAll() {
 function clearParts() {
   for (const v of [...phys.vehicles]) { if (v.userData?.group) scene.remove(v.userData.group); }
   phys.clearAll();
+  dominoChain = [];
   activeVehicle = null; testBall = null; bridgeState = 'idle';
   ui.setParts(0);
   ui.toast('🧹 Arena cleared — build something new!');
@@ -233,6 +309,7 @@ function clearParts() {
 function loadPreset(name) {
   SFX.click();
   const r = buildPreset(name, phys);
+  if (name === 'domino') dominoChain = r.created;
   if (r.vehicle) { decorateVehicle(r.vehicle, scene); activeVehicle = r.vehicle; }
   ui.setParts(phys.count);
   ui.toast(r.note || `Preset loaded: ${name}`, 'green');
@@ -388,6 +465,7 @@ function checkCollapse(dt) {
       fx.drama.addShake(0.5);
       ui.banner('COLLAPSE!', 'The structure is coming down!');
       addScore(25);
+      if (campaign) campaign.collapses++;
     }
   }
   fastBodies = 0;
@@ -439,6 +517,30 @@ function loop() {
   updateDriving();
   updateGrab(sdt);
   phys.step(dt, timeScaleBase * dramaScale * slowScale);
+  while (pendingRemove.length) phys.removeBody(pendingRemove.pop()); // deferred TNT cleanup
+  // Domino chain assist: cannon-es eats most of the strike impulse in ground
+  // friction (measured: the wave stalled at 2-3 pieces, 5% after 9 sim-sec,
+  // after 5 pure-physics tunings). So a fallen domino nudges the next one
+  // until it is committed past 72 deg; after that gravity does the rest. A
+  // domino can lean statically at 40-50 deg on the next one, so the cutoff
+  // must be 72 deg, not 30. Same family as the bridge's launcher rail: an
+  // assist, not a scripted fall — every domino still falls as a real rigid body.
+  if (dominoChain.length > 1) {
+    for (let i = 0; i < dominoChain.length - 1; i++) {
+      const a = dominoChain[i], b = dominoChain[i + 1];
+      if (!phys.bodies.includes(a) || !phys.bodies.includes(b)) continue;
+      const qa = a.quaternion;
+      if (1 - 2 * (qa.x * qa.x + qa.z * qa.z) > 0.7) continue; // a not fallen yet
+      const qb = b.quaternion;
+      if (1 - 2 * (qb.x * qb.x + qb.z * qb.z) < 0.3) continue; // b already committed past 72 deg — gravity finishes it
+      const dx = b.position.x - a.position.x, dz = b.position.z - a.position.z;
+      // Rotation alone grinds in place against the next domino (~1 piece per
+      // sim-second); the forward shove makes it topple ONTO the next one.
+      if (Math.abs(dx) > Math.abs(dz)) { b.angularVelocity.set(0, 0, dx > 0 ? -3.5 : 3.5); b.velocity.x = dx > 0 ? 1.5 : -1.5; }
+      else { b.angularVelocity.set(dz > 0 ? 3.5 : -3.5, 0, 0); b.velocity.z = dz > 0 ? 1.5 : -1.5; }
+      b.wakeUp();
+    }
+  }
   syncMeshes(phys, scene, meshMap);
   // tag meshes with their body for picking
   for (const [b, m] of meshMap) m.userData.__body = b;
@@ -461,6 +563,16 @@ function loop() {
   updateCamera(dt, dt);
   checkChallenges();
   checkCollapse(dt);
+  // campaign snapshot: stability from the fastest moving part, objective progress
+  let maxSp = 0;
+  for (const b of phys.bodies) { const s = b.velocity.length(); if (s > maxSp) maxSp = s; }
+  campaign.tick(dt, {
+    top: phys.topHeight(), maxSpeed: maxSp, wind: phys.wind,
+    ball: testBall ? { x: testBall.position.x, y: testBall.position.y } : null,
+    bridgeState, raceDone: done.race,
+    carZ: activeVehicle && activeVehicle.chassis ? activeVehicle.chassis.position.z : null,
+    dominoPct: dominoPct(), siegePct: siegePct(), deckUp: deckUp(),
+  }, paused);
   ui.setParts(phys.count);
 
   // FPS
@@ -484,6 +596,7 @@ loadPreset('tower');
 fx2.applyWrap(); // FAKE SSS wrap-lighting on the shared part materials
 ui.toast('🗼 Tower of Doom loaded — press 💥 COLLAPSE or build your own!', 'gold');
 if (!params.get('shot')) ui.status('ready');
+if (!SHOT) campaign.showTitle(); // campaign select overlays the tower backdrop
 loop();
 
 // ---- screenshot staging (?shot=...) ----
@@ -499,41 +612,49 @@ if (SHOT) {
   };
   const ready = () => { window.__shotReady = true; };
   if (SHOT === 'cover') {
-    // tower mid-collapse: big blast at the base, slow-mo, fireball + debris in frame
+    // STAGE 1 MENARA SENJA mid-action: tower mid-collapse, blast at the base,
+    // full stage HUD (objective + stability + live stars + timer + wind)
+    campaign.begin(1, 'glue');
     setCam(15, 6.5, 17, 0, 4.2, 0, 24);
     at(900, () => { detonateAt(new THREE.Vector3(0, 1.2, 0), 8, 58); });
     at(2100, ready);
   } else if (SHOT === 'build') {
-    // bridge + a player house under construction, ghost preview + balls rolling
-    clearParts();
-    loadPreset('bridge');
-    const h1 = phys.addBox(6, 0.5, 4, 1, 1, 1, {}); const h2 = phys.addBox(7, 0.5, 4, 1, 1, 1, {});
+    // STAGE 2 JEMBATAN LAVA: steel ball MID-crossing + a small player house
+    // under construction beside the pit (bridge + build + ball in one frame)
+    campaign.begin(2, 'tnt');
+    phys.addBox(6, 0.5, 4, 1, 1, 1, {}); phys.addBox(7, 0.5, 4, 1, 1, 1, {});
     phys.addBox(6.5, 1.5, 4, 2.2, 1, 1, {});
     phys.addBall(9, 2.5, 6, 0.5, {}); phys.addBall(10, 3.5, 5, 0.5, {});
-    const rampB = phys.addRamp(11, 0.7, 2, Math.PI);
-    ui.selectPart('plank'); selectedPart = 'plank'; makeGhost('plank');
-    if (ghost) { ghost.position.set(6.5, 2.6, 4); ghost.rotation.set(0, 0.4, 0); ghost.visible = true; }
-    setCam(15, 7.5, 10, 1, 0.8, -5, 20);
-    at(1400, ready);
+    setCam(12, 6, 8, 0, 0.8, -8, 16);
+    at(300, () => { spawnTestBall(); });
+    at(42000, ready); // headless runs ~20x slow: ball is ~60% across by now
   } else if (SHOT === 'car') {
-    clearParts();
-    const r = loadPreset('car');
+    // STAGE 3 BALAPAN FAJAR: Turbo Racer mid-drive toward the finish line
+    campaign.begin(3, 'time');
     setCam(-2, 3.5, -3, -14, 1.2, 6, 15);
     at(500, () => { keys.KeyW = true; });
     at(3400, ready);
   } else if (SHOT === 'domino') {
-    clearParts();
-    loadPreset('domino');
+    // STAGE 5 BADAI DOMINO: chain MID-topple (~20% down, wave visibly running)
+    campaign.begin(5, 'glue');
     setCam(2, 5.5, 8, -10, 0.5, -2, 15);
-    at(2400, ready);
+    at(45000, ready); // headless runs ~20x slow: ~2 sim-sec in, wave mid-chain
   }
-  // safety: never hang the screenshot
-  setTimeout(() => { window.__shotReady = true; }, 9000);
+  // safety: never hang the screenshot (longest staged wait is 45 s)
+  setTimeout(() => { window.__shotReady = true; }, 60000);
 }
 
 // ---- automation / debug API (used by the screenshot script) ----
 window.TOPPLE = {
   loadPreset, detonateAt, collapseAll, spawnTestBall, clearParts,
+  startStage: (id, lo) => { campaign.begin(id, lo || 'glue'); return campaign.state(); },
+  stageState: () => campaign.state(),
+  openCampaign: () => campaign.showTitle(),
+  place: (part, x, y, z) => { const v = new THREE.Vector3(x, y || 0, z); v.hitPart = (y || 0) > 0.1 ? {} : null; return !!placePart(part, v); },
+  setWind: (v) => { phys.wind = v; const w = document.getElementById('wind'); if (w) { w.value = v; document.getElementById('wind-v').textContent = v; } },
+  dominoPct, siegePct, deckUp,
+  fastBodies: () => phys.bodies.map((b) => ({ k: b.userData.kind, x: +b.position.x.toFixed(1), y: +b.position.y.toFixed(1), z: +b.position.z.toFixed(1), v: +b.velocity.length().toFixed(2), sleep: b.sleepState })).sort((a, b2) => b2.v - a.v).slice(0, 5),
+  peekBodies: (n) => phys.bodies.slice(0, n || 8).map((b) => { const q = b.quaternion; return { k: b.userData.kind, x: +b.position.x.toFixed(2), y: +b.position.y.toFixed(2), z: +b.position.z.toFixed(2), up: +(1 - 2 * (q.x * q.x + q.z * q.z)).toFixed(2), v: +b.velocity.length().toFixed(2), av: +b.angularVelocity.length().toFixed(2), sleep: b.sleepState }; }),
   setQuality: (name) => { applyQuality(name); return fx2.tier; },
   quality: () => fx2.tier,
   fx2ready: () => fx2.ready && fx2.errors.length === 0,
@@ -555,7 +676,8 @@ window.TOPPLE = {
     const deckUp = dq ? (1 - 2 * (dq.x * dq.x + dq.z * dq.z)).toFixed(2) : null;
     return { parts: phys.count, score, top: phys.topHeight(), done: { ...done }, errors: window.__TOPPLE_ERRORS,
       carZ: ch ? ch.position.z : null, carX: ch ? ch.position.x : null, carUp,
-      deckUp, deckY: deck ? deck.position.y : null,
+      deckUp, deckY: deck ? deck.position.y : null, dominoPct: dominoPct(), siegePct: siegePct(),
+      campaign: campaign.state(),
       testBall: testBall ? { x: testBall.position.x, y: testBall.position.y, z: testBall.position.z } : null, bridgeState };
   },
 };

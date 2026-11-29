@@ -80,6 +80,43 @@
   .slider-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim);margin:2px 0 8px;}
   .slider-row input{flex:1;accent-color:var(--cyan);}
   .slider-row b{color:var(--txt);width:34px;text-align:right;}
+  /* ---- stage HUD (campaign: always visible) ---- */
+  #stagehud{position:fixed;top:84px;left:50%;transform:translateX(-50%);z-index:5;width:min(660px,94vw);padding:8px 14px 9px;pointer-events:none;text-align:center;}
+  #sh-top{display:flex;justify-content:center;gap:14px;font-size:12px;font-weight:900;letter-spacing:1px;}
+  #sh-name{color:var(--gold);} #sh-stars{color:var(--gold);letter-spacing:2px;} #sh-timer{color:var(--cyan);} #sh-wind{color:var(--dim);}
+  #sh-obj{font-size:11px;color:var(--dim);margin-top:3px;font-weight:600;}
+  #sh-prog{height:7px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:6px;overflow:hidden;position:relative;}
+  #sh-bar{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--cyan),var(--mag));transition:width .25s;}
+  #sh-prog-t{position:absolute;right:6px;top:-15px;font-size:10px;color:var(--txt);font-weight:800;}
+  #sh-stab{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--dim);font-weight:800;letter-spacing:1px;margin-top:6px;}
+  #sh-stab .tr{flex:1;height:7px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;}
+  #sh-stabbar{display:block;height:100%;width:100%;background:#37f2a0;transition:width .2s;}
+  #sh-stabv{color:var(--txt);min-width:92px;text-align:right;}
+  /* ---- campaign overlays (title / loadout / end screen) ---- */
+  #overlay{position:fixed;inset:0;z-index:15;display:none;align-items:center;justify-content:center;background:rgba(8,4,20,.78);backdrop-filter:blur(5px);overflow:auto;padding:20px;}
+  #overlay.open{display:flex;}
+  .ov-card{width:min(640px,94vw);padding:22px 24px;background:var(--panel2);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 34px rgba(0,0,0,.5);}
+  .ov-card h2{font-size:21px;margin-bottom:4px;} .ov-card h3{font-size:12px;letter-spacing:2px;color:var(--dim);margin:14px 0 8px;}
+  .ov-sub{font-size:13px;color:var(--dim);line-height:1.5;margin:6px 0;}
+  .ov-prog{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:800;margin:10px 0;}
+  .ov-bar{flex:1;height:9px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;}
+  .ov-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--org));}
+  .stg-grid{display:grid;gap:8px;margin:10px 0;}
+  .stg{display:block;width:100%;text-align:left;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;color:var(--txt);padding:10px 12px;cursor:pointer;}
+  .stg:hover:not(.locked){border-color:var(--cyan);background:rgba(46,230,255,.14);}
+  .stg.locked{opacity:.45;cursor:not-allowed;}
+  .stg-ic{font-size:18px;} .stg-nm{display:block;font-size:14px;font-weight:900;margin-top:2px;}
+  .stg-ob{display:block;font-size:12px;color:var(--dim);margin-top:2px;} .stg-st{display:block;font-size:12px;margin-top:3px;color:var(--gold);}
+  .stg-thr{display:block;font-size:11px;color:var(--dim);margin-top:2px;}
+  .ov-go{width:100%;padding:12px;border:none;border-radius:12px;font-size:15px;font-weight:900;cursor:pointer;color:#fff;background:linear-gradient(90deg,var(--org),var(--mag));margin-top:8px;}
+  .ov-go.dim{background:rgba(255,255,255,.1);border:1px solid var(--line);}
+  .end-stars{font-size:30px;color:var(--gold);letter-spacing:3px;margin:8px 0 2px;}
+  .grade{font-size:15px;color:var(--cyan);letter-spacing:1px;vertical-align:middle;}
+  .score-t{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0;}
+  .score-t td{padding:5px 2px;border-bottom:1px dashed rgba(255,255,255,.1);} .score-t td:last-child{text-align:right;}
+  .score-t .tot td{border-bottom:none;font-size:15px;color:var(--gold);}
+  #endchart{width:100%;border-radius:10px;margin-top:6px;}
+  @media (max-width:1100px){ #stagehud{top:150px;} }
   /* ---- toasts / banners ---- */
   #toasts{position:fixed;top:86px;left:50%;transform:translateX(-50%);z-index:8;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;}
   .toast{padding:9px 18px;border-radius:999px;font-weight:800;font-size:14px;background:var(--panel2);border:1px solid var(--line);
@@ -130,8 +167,15 @@
   <div id="stats" class="panel">
     <div class="row"><span>SCORE</span><span id="score">0</span></div>
     <div class="row"><span>PARTS <b id="parts">0</b></span><span>TOP <b id="top">0.0m</b></span></div>
-    <div class="row"><button class="mini-btn" id="btn-sound">🔊 SOUND ON</button><button class="mini-btn" id="btn-help">? HELP</button></div>
+    <div class="row"><button class="mini-btn" id="btn-campaign">🏆 KAMPANYE</button><button class="mini-btn" id="btn-sound">🔊 SOUND ON</button><button class="mini-btn" id="btn-help">? HELP</button></div>
   </div>
+</div>
+
+<div id="stagehud" class="panel">
+  <div id="sh-top"><span id="sh-name">SANDBOX BEBAS</span><span id="sh-stars">★ 0/15</span><span id="sh-timer">—</span><span id="sh-wind">💨 +0</span></div>
+  <div id="sh-obj">Free play — 3 challenge asli: Sky High · Bridge Gap · Finish Dash</div>
+  <div id="sh-prog"><i id="sh-bar"></i><span id="sh-prog-t">0%</span></div>
+  <div id="sh-stab"><span>STABILITAS</span><span class="tr"><i id="sh-stabbar"></i></span><b id="sh-stabv">100% STABIL</b></div>
 </div>
 
 <div id="left">
@@ -184,6 +228,7 @@
   <button class="ctl" id="btn-clear">🧹 CLEAR ALL PARTS</button>
 </div>
 
+<div id="overlay"></div>
 <div id="toasts"></div>
 <div id="banner"><div class="big"></div><div class="sub"></div></div>
 <div id="slowmo">🐌 SLOW-MO</div>

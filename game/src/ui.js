@@ -24,6 +24,7 @@ export class UI {
     $('btn-cinema').addEventListener('click', () => this.cb.onCinema());
     $('btn-clear').addEventListener('click', () => this.cb.onClear());
     $('btn-quality').addEventListener('click', () => this.cb.onQuality());
+    $('btn-campaign').addEventListener('click', () => this.cb.onCampaign());
     $('btn-sound').addEventListener('click', () => {
       setMuted(!isMuted());
       $('btn-sound').textContent = isMuted() ? '🔇 SOUND OFF' : '🔊 SOUND ON';
