@@ -23,6 +23,7 @@ export class UI {
     $('btn-slowmo').addEventListener('click', () => this.cb.onSlowmo());
     $('btn-cinema').addEventListener('click', () => this.cb.onCinema());
     $('btn-clear').addEventListener('click', () => this.cb.onClear());
+    $('btn-quality').addEventListener('click', () => this.cb.onQuality());
     $('btn-sound').addEventListener('click', () => {
       setMuted(!isMuted());
       $('btn-sound').textContent = isMuted() ? '🔇 SOUND OFF' : '🔊 SOUND ON';
@@ -53,7 +54,15 @@ export class UI {
   }
   setParts(n) { $('parts').textContent = n; }
   setTop(h) { $('top').textContent = h.toFixed(1) + 'm'; }
-  setFps(f) { $('fps').textContent = `${f} FPS · shadows ULTRA · glow ON`; }
+  setQuality(label) {
+    this.qualityLabel = label;
+    $('btn-quality').textContent = '✨ QUALITY: ' + label.split(' · ')[0];
+    this.setFps(this._fps || 60);
+  }
+  setFps(f) {
+    this._fps = f;
+    $('fps').textContent = `${f} FPS · ${this.qualityLabel || 'HIGH · bloom ON · DoF OFF · shadows 1024'}`;
+  }
   setChallenge(id, frac, text) {
     const bar = $('b-' + id), val = $('v-' + id);
     if (bar) bar.style.width = Math.min(100, Math.max(0, frac * 100)) + '%';

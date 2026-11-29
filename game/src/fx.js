@@ -34,7 +34,7 @@ export class Particles {
     this.size = new Float32Array(MAX);
     this.baseSize = new Float32Array(MAX);
     this.grav = new Float32Array(MAX);
-    this.head = 0; this.alive = 0;
+    this.head = 0; this.alive = 0; this.scale = 1; // v2: quality tier particle budget (1 / 0.8 / 0.5)
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
@@ -62,6 +62,7 @@ export class Particles {
     this.life[i] = life; this.maxLife[i] = life; this.size[i] = size; this.baseSize[i] = size; this.grav[i] = grav;
   }
   burst(p, n, opt) {
+    n = Math.max(1, Math.round(n * this.scale));
     const { speed = 6, up = 4, life = 0.9, color = [1, 0.6, 0.2], size = 1.6, grav = -9, spread = 1 } = opt || {};
     for (let k = 0; k < n; k++) {
       const a = Math.random() * Math.PI * 2, e = (Math.random() - 0.35) * Math.PI;
@@ -81,7 +82,8 @@ export class Particles {
   dust(p, n = 10) { this.burst(p, n, { speed: 2.2, up: 1.2, life: 1.1, color: [0.62, 0.55, 0.62], size: 2.6, grav: 0.6 }); }
   confetti(p) {
     const cols = [[1, 0.8, 0.2], [0.15, 0.9, 1], [1, 0.25, 0.9], [0.3, 1, 0.5], [1, 0.5, 0.2]];
-    for (let k = 0; k < 90; k++) {
+    const n = Math.max(10, Math.round(90 * this.scale));
+    for (let k = 0; k < n; k++) {
       const c = cols[k % cols.length];
       this.spawn(p.x, p.y + Math.random() * 2, p.z,
         (Math.random() - 0.5) * 7, 4 + Math.random() * 7, (Math.random() - 0.5) * 7,

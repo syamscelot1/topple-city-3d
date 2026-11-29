@@ -180,13 +180,14 @@
   <div class="slider-row"><span>💨 WIND</span><input type="range" id="wind" min="-10" max="10" value="0" step="1"><b id="wind-v">0</b></div>
   <div class="slider-row"><span>⏱ TIME</span><input type="range" id="timescale" min="25" max="100" value="100" step="5"><b id="ts-v">1.0×</b></div>
   <button class="ctl" id="btn-cinema">🎥 CINEMA CAM: OFF</button>
+  <button class="ctl" id="btn-quality">✨ QUALITY: HIGH</button>
   <button class="ctl" id="btn-clear">🧹 CLEAR ALL PARTS</button>
 </div>
 
 <div id="toasts"></div>
 <div id="banner"><div class="big"></div><div class="sub"></div></div>
 <div id="slowmo">🐌 SLOW-MO</div>
-<div id="fps">60 FPS · shadows ULTRA · glow ON</div>
+<div id="fps">60 FPS · HIGH · bloom ON · DoF OFF · shadows 1024</div>
 
 <div id="help">
   <div class="card panel">
@@ -208,6 +209,15 @@
 </div>
 
 <p id="status" role="status" aria-live="polite"></p>
+<!-- v2: vendored effect modules (classic scripts, run before the module below;
+     they only touch window.THREE inside their factories, at call time). -->
+<script src="./vendor/post.min.js"></script>
+<script src="./vendor/godrays.min.js"></script>
+<script src="./vendor/cloth.min.js"></script>
+<script src="./vendor/caustics.min.js"></script>
+<script src="./vendor/shards.min.js"></script>
+<script src="./vendor/wet.min.js"></script>
+<script src="./vendor/neon.min.js"></script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

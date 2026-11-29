@@ -32,7 +32,9 @@ export function createWorld(canvas) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x2a1238, 55, 210);
+  // Volumetric-feel fog (v2): exponential fog so distant haze thickens with
+  // depth; density is set per quality tier by fx2.js. Sky shader ignores fog.
+  scene.fog = new THREE.FogExp2(0x2a1238, 0.0035);
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
 
@@ -182,7 +184,7 @@ export function createWorld(canvas) {
     new THREE.MeshStandardMaterial({ color: 0x3a2a55, roughness: 0.6, metalness: 0.3 }));
   rampBase.position.set(16, 0.25, 8); rampBase.receiveShadow = true; rampBase.castShadow = true; scene.add(rampBase);
 
-  return { renderer, scene, camera, sunLight, hemi, clouds, sun, sunCore, pitGlow };
+  return { renderer, scene, camera, sunLight, hemi, clouds, sun, sunCore, pitGlow, pitFloor };
 }
 
 export function resizeWorld(w, canvas, camera) {

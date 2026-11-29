@@ -1,6 +1,8 @@
 // main.js — TOPPLE CITY 3D: bootstrap, game loop, input, camera, challenges, screenshots staging.
 import * as THREE from '../vendor/three.module.min.js';
+window.THREE = THREE; // v2: vendored effect factories (classic scripts) read window.THREE at call time
 import { createWorld, resizeWorld } from './world3d.js';
+import { createFx2, QUALITY_TIERS, QUALITY_ORDER } from './fx2.js';
 import { Physics, PART_LIMIT } from './physics.js';
 import { Particles, Shockwaves, Lightning, Drama, makeGlowSprite, fireTex } from './fx.js';
 import { PART_DEFS, buildPreset, syncMeshes, makePartMesh, decorateVehicle } from './presets.js';
@@ -23,7 +25,7 @@ const canvas = document.getElementById('c');
 const W = createWorld(canvas);
 const scene = W.scene, camera = W.camera;
 resizeWorld(W, canvas, camera);
-window.addEventListener('resize', () => resizeWorld(W, canvas, camera));
+window.addEventListener('resize', () => { resizeWorld(W, canvas, camera); if (window.__fx2) window.__fx2.resize(); });
 
 const fx = {
   particles: new Particles(scene),
@@ -32,6 +34,9 @@ const fx = {
   drama: new Drama(),
 };
 const flashes = []; // explosion fireballs: {sprite, light, t}
+const fx2 = createFx2(scene, W, fx, canvas);
+window.__fx2 = fx2;
+if (fx2.errors.length) window.__TOPPLE_ERRORS.push(...fx2.errors.map((e) => 'fx2: ' + e));
 function addFlash(p, power = 1) {
   const mat = new THREE.SpriteMaterial({ map: fireTex, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false });
   const s = new THREE.Sprite(mat); s.position.copy(p); s.scale.setScalar(3 * power); scene.add(s);
@@ -77,7 +82,18 @@ const ui = new UI({
   onTimescale: (v) => { timeScaleBase = v; },
   onCinema: () => { cinemaOn = !cinemaOn; ui.setCinema(cinemaOn); },
   onClear: () => { clearParts(); },
+  onQuality: () => { cycleQuality(); },
 });
+function applyQuality(name) {
+  const t = fx2.applyQuality(name);
+  ui.setQuality(fx2.tierLabel());
+  return t;
+}
+function cycleQuality() {
+  const i = QUALITY_ORDER.indexOf(fx2.tier);
+  applyQuality(QUALITY_ORDER[(i + 1) % QUALITY_ORDER.length]);
+  ui.toast('✨ Quality: ' + QUALITY_TIERS[fx2.tier].label);
+}
 function addScore(n) { score += n; ui.addScore(n); }
 // In staged screenshot mode, toasts would cover the scene — silence them (banners stay).
 if (SHOT) ui.toast = () => {};
@@ -177,8 +193,12 @@ function detonateAt(pos, radius = 7, power = 42, removeBody = null) {
   const p = new THREE.Vector3(pos.x, pos.y, pos.z);
   const hit = phys.explosion(p, radius, power);
   fx.particles.explosion(p, Math.min(1.6, power / 30));
+  fx.particles.burst(p, 18, { speed: 2, up: 3.5, life: 2.2, color: [0.4, 0.38, 0.45], size: 4, grav: 1.2 }); // lingering smoke
+  fx.particles.burst(p, 12, { speed: 11, up: 6, life: 0.5, color: [1, 0.85, 0.4], size: 1.4, grav: -2 }); // sparks
   fx.shocks.add(p, 0xffaa33, 8 + power / 8);
   addFlash(p, Math.min(1.8, power / 26));
+  fx2.spawnFlare(p, camera);
+  fx2.burstShards(p);
   fx.drama.addShake(0.7); fx.drama.slowmo(0.7, 0.3);
   SFX.explosion(Math.min(1.4, power / 30));
   addScore(10);
@@ -192,6 +212,11 @@ function detonateAt(pos, radius = 7, power = 42, removeBody = null) {
 function collapseAll() {
   const n = phys.unglueAll();
   for (const b of phys.bodies) { b.wakeUp(); b.velocity.set((Math.random() - 0.5) * 3, 2 + Math.random() * 2, (Math.random() - 0.5) * 3); }
+  // v2: shard debris bursts at a few random flying parts
+  for (let i = 0; i < 3 && phys.bodies.length; i++) {
+    const b = phys.bodies[Math.floor(Math.random() * phys.bodies.length)];
+    fx2.burstShards(new THREE.Vector3(b.position.x, b.position.y, b.position.z));
+  }
   fx.drama.addShake(0.8); fx.drama.slowmo(1.4, 0.3);
   SFX.explosion(0.8);
   ui.banner('COLLAPSE!', n > 0 ? `${n} joints shattered` : 'Everything is flying!');
@@ -444,13 +469,19 @@ function loop() {
     ui.setFps(Math.round(fpsFrames / fpsAcc));
     fpsFrames = 0; fpsAcc = 0; fpsTime = 0;
   }
-  W.renderer.render(scene, camera);
+  fx2.update(dt, sdt, performance.now() / 1000, phys.bodies, camera, cam.target);
+  fx2.render(camera, cam.target);
   if (firstFrame) { firstFrame = false; window.__TOPPLE_LOADED = true; }
 }
 
 // ---- boot ----
+// Quality: ?quality=veryhigh|high|medium, default High; staged screenshots
+// always render at Very High (still frames, speed does not matter).
+const bootQuality = SHOT ? 'veryhigh' : (params.get('quality') || 'high');
+applyQuality(QUALITY_TIERS[bootQuality] ? bootQuality : 'high');
 updateGhost();
 loadPreset('tower');
+fx2.applyWrap(); // FAKE SSS wrap-lighting on the shared part materials
 ui.toast('🗼 Tower of Doom loaded — press 💥 COLLAPSE or build your own!', 'gold');
 if (!params.get('shot')) ui.status('ready');
 loop();
@@ -503,6 +534,10 @@ if (SHOT) {
 // ---- automation / debug API (used by the screenshot script) ----
 window.TOPPLE = {
   loadPreset, detonateAt, collapseAll, spawnTestBall, clearParts,
+  setQuality: (name) => { applyQuality(name); return fx2.tier; },
+  quality: () => fx2.tier,
+  fx2ready: () => fx2.ready && fx2.errors.length === 0,
+  fx2errors: () => fx2.errors,
   setCamera: (x, y, z, tx, ty, tz) => {
     cam.target.set(tx, ty, tz);
     const dx = x - tx, dy = y - ty, dz = z - tz;
